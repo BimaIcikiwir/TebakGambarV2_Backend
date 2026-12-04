@@ -1,0 +1,106 @@
+generator client {
+ provider = "prisma-client-js"
+ output = "../src/generated/prisma"
+}
+datasource db { 
+ provider = "postgresql"
+}
+// Quarantined legacy records. Never assigned to newly registered users.
+model ImagePrediction {
+ id Int @id @default(autoincrement())
+ imageUrl String @map("image_url") @db.VarChar(255)
+ imageBase64 String @map("image_base64") @db.Text
+ resultText String @map("result_text") @db.Text
+ createdAt DateTime @default(now()) @map("created_at")
+ updatedAt DateTime @updatedAt @map("updated_at")
+ @@map("image_predictions")
+}
+model User {
+ id String @id @default(uuid()) @db.Uuid
+ name String @db.VarChar(80)
+ email String @unique @db.VarChar(254)
+ passwordHash String @map("password_hash") @db.Text
+ createdAt DateTime @default(now()) @map("created_at")
+ sessions Session[]
+ conversations Conversation[]
+ usage DailyUsage[]
+ @@map("users")
+}
+model Session {
+ id String @id @default(uuid()) @db.Uuid
+ tokenHash String @unique @map("token_hash") @db.Char(64)
+ userId String @map("user_id") @db.Uuid
+ expiresAt DateTime @map("expires_at")
+ createdAt DateTime @default(now()) @map("created_at")
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@index([userId])
+ @@index([expiresAt])
+ @@map("sessions")
+}
+model Conversation {
+ id String @id @default(uuid()) @db.Uuid
+ userId String @map("user_id") @db.Uuid
+ title String @default("Percakapan baru") @db.VarChar(120)
+ nextSequence Int @default(0) @map("next_sequence")
+ processingToken String? @map("processing_token") @db.Uuid
+ processingUntil DateTime? @map("processing_until")
+ createdAt DateTime @default(now()) @map("created_at")
+ updatedAt DateTime @updatedAt @map("updated_at")
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ messages Message[]
+ @@index([userId,updatedAt])
+ @@map("conversations")
+}
+enum MessageRole {
+ user
+ assistant
+}
+enum MessageStatus {
+ completed
+ streaming
+ interrupted
+ failed
+}
+model Message {
+ id String @id @default(uuid()) @db.Uuid
+ conversationId String @map("conversation_id") @db.Uuid
+ sequence Int
+ role MessageRole
+ status MessageStatus @default(completed)
+ content String @default("") @db.Text
+ requestId String? @map("request_id") @db.Uuid
+ contextImageIds String[] @default([]) @map("context_image_ids") @db.Uuid
+ model String? @db.VarChar(120)
+ promptTokens Int? @map("prompt_tokens")
+ completionTokens Int? @map("completion_tokens")
+ finishReason String? @map("finish_reason") @db.VarChar(40)
+ createdAt DateTime @default(now()) @map("created_at")
+ updatedAt DateTime @updatedAt @map("updated_at")
+ conversation Conversation @relation(fields:[conversationId],references:[id],onDelete:Cascade)
+ images ImageAsset[]
+ @@unique([conversationId,sequence])
+ @@unique([conversationId,requestId])
+ @@map("messages")
+}
+model ImageAsset {
+ id String @id @default(uuid()) @db.Uuid
+ messageId String @map("message_id") @db.Uuid
+ name String @db.VarChar(180)
+ mimeType String @map("mime_type") @db.VarChar(40)
+ byteSize Int @map("byte_size")
+ width Int
+ height Int
+ data Bytes @db.ByteA
+ createdAt DateTime @default(now()) @map("created_at")
+ message Message @relation(fields:[messageId],references:[id],onDelete:Cascade)
+ @@index([messageId])
+ @@map("image_assets")
+}
+model DailyUsage {
+ userId String @map("user_id") @db.Uuid
+ day String @db.VarChar(10)
+ requests Int @default(0)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@id([userId,day])
+ @@map("daily_usage")
+}
